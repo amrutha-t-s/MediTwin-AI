@@ -25,7 +25,7 @@ router.get("/patients", async (req, res) => {
         healthProfile: true,
         dailyHealthLogs: {
           orderBy: { date: "desc" },
-          take: 14,
+          take: 50,
         },
         medications: true,
       },
@@ -56,14 +56,27 @@ router.get("/patients", async (req, res) => {
       const latestLog = logs[0] || null;
       const weightKg = latestLog?.weightKg || hp.weightKg || 65;
 
+      const latestGlucoseLog = logs.find((l) => l.glucose != null);
       const lastGlucose =
-        latestLog?.glucose != null
-          ? latestLog.glucose
+        latestGlucoseLog?.glucose != null
+          ? latestGlucoseLog.glucose
           : hp.fastingGlucose || 110;
+
+      const latestBpLog = logs.find(
+        (l) => l.bpSystolic != null && l.bpDiastolic != null
+      );
       const systolic =
-        latestLog?.bpSystolic != null ? latestLog.bpSystolic : 120;
+        latestBpLog != null
+          ? latestBpLog.bpSystolic
+          : latestLog?.bpSystolic != null
+          ? latestLog.bpSystolic
+          : 120;
       const diastolic =
-        latestLog?.bpDiastolic != null ? latestLog.bpDiastolic : 80;
+        latestBpLog != null
+          ? latestBpLog.bpDiastolic
+          : latestLog?.bpDiastolic != null
+          ? latestLog.bpDiastolic
+          : 80;
       const lastBP = `${systolic}/${diastolic}`;
 
       // Averages over recent logs
@@ -241,9 +254,22 @@ router.get("/patients", async (req, res) => {
       };
     });
 
+    // Deduplicate patients by normalized name so each patient appears exactly once
+    const seenNames = new Set();
+    const uniquePatients = [];
+    // Prioritize patient accounts that have more real records
+    patients.sort((a, b) => (b.timeline?.length || 0) - (a.timeline?.length || 0));
+    for (const p of patients) {
+      const key = (p.name || "").trim().toLowerCase();
+      if (!seenNames.has(key)) {
+        seenNames.add(key);
+        uniquePatients.push(p);
+      }
+    }
+
     return res.status(200).json({
-      count: patients.length,
-      patients,
+      count: uniquePatients.length,
+      patients: uniquePatients,
     });
   } catch (err) {
     console.error("Doctor Patients Error:", err);

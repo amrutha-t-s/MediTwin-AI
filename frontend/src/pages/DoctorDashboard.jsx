@@ -493,11 +493,36 @@ const PATIENTS_DATA = [
 
 // Realistic 14-day longitudinal trends mock generator for active patient
 const GENERATE_TREND_DATA = (patient) => {
-  const baseGlucose = patient.lastGlucose || 140;
-  const baseSystolic = patient.systolic || 130;
-  const baseDiastolic = patient.diastolic || 85;
-  const baseSteps = patient.avgSteps7d || 4500;
-  const baseSleep = patient.avgSleep7d || 6.2;
+  if (patient && Array.isArray(patient.timeline) && patient.timeline.length > 1) {
+    const sorted = [...patient.timeline].slice(0, 14).reverse();
+    return sorted.map((row, idx) => {
+      const glucoseVal = row.glucose || patient.lastGlucose || 120;
+      const bpParts = (row.bp || patient.lastBP || "120/80").split("/");
+      const sysVal = parseInt(bpParts[0], 10) || 120;
+      const diaVal = parseInt(bpParts[1], 10) || 80;
+      return {
+        day: row.date,
+        fastGlucose: glucoseVal,
+        postMealGlucose: Math.round(glucoseVal * 1.15),
+        bedtimeGlucose: Math.round(glucoseVal * 0.95),
+        systolic: sysVal,
+        diastolic: diaVal,
+        pulse: 74,
+        steps: row.steps != null ? row.steps : (patient.avgSteps7d || 4000),
+        sleep: row.sleep != null ? row.sleep : (patient.avgSleep7d || 7.0),
+        weight: Number(((patient.weightKg || 65) + (idx * -0.05)).toFixed(1)),
+        waterLiters: 2.0,
+        stress: 2,
+        adherence: row.med === "Taken" ? 100 : 75,
+      };
+    });
+  }
+
+  const baseGlucose = patient?.lastGlucose || 140;
+  const baseSystolic = patient?.systolic || 130;
+  const baseDiastolic = patient?.diastolic || 85;
+  const baseSteps = patient?.avgSteps7d || 4500;
+  const baseSleep = patient?.avgSleep7d || 6.2;
 
   const days = [
     "Sep 30", "Oct 01", "Oct 02", "Oct 03", "Oct 04", "Oct 05",
@@ -610,7 +635,14 @@ function DoctorDashboard() {
   }, []);
 
   const activePatients = useMemo(() => {
-    return realPatients.length > 0 ? realPatients : PATIENTS_DATA;
+    const list = realPatients.length > 0 ? realPatients : PATIENTS_DATA;
+    const seen = new Set();
+    return list.filter((p) => {
+      const key = (p.name || "").trim().toLowerCase();
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
   }, [realPatients]);
 
   // Selected timeline daily entry modal
@@ -802,8 +834,8 @@ function DoctorDashboard() {
         <div className="flex flex-wrap gap-2 mt-6 pt-2">
           {[
             { id: "overview", label: "Cohort Overview & Priority Queue", icon: "📊" },
-            { id: "patients", label: "Patient Directory (24)", icon: "👥" },
-            { id: "detail", label: `Selected: ${patient.name} (${patient.id})`, icon: "🩺" },
+            { id: "patients", label: `Patient Directory (${activePatients.length})`, icon: "👥" },
+            { id: "detail", label: `Selected: ${patient.name} (${patient.patientCode || (patient.id ? patient.id.slice(0, 8) : "")})`, icon: "🩺" },
             { id: "reports", label: "Clinical Reports & PDF", icon: "📄" },
             { id: "security", label: "Governance & Consent Trail", icon: "🔒" },
           ].map((tab) => (
@@ -1051,7 +1083,7 @@ function DoctorDashboard() {
                 >
                   <div>
                     <h3 className="text-sm font-bold text-white">{p.name}</h3>
-                    <p className="text-xs text-slate-400">Glucose: {p.lastGlucose} mg/dL • Steps: {p.avgSteps7d.toLocaleString()}</p>
+                    <p className="text-xs text-slate-400">Glucose: {p.lastGlucose ?? "--"} mg/dL • Steps: {p.avgSteps7d != null ? p.avgSteps7d.toLocaleString() : "--"}</p>
                   </div>
                   <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-950/60 border border-emerald-500/30 text-emerald-400">
                     Stable
@@ -1162,9 +1194,9 @@ function DoctorDashboard() {
                           {p.lastGlucose} mg/dL
                         </span>
                       </td>
-                      <td className="p-3.5 font-mono text-slate-200">{p.lastBP}</td>
-                      <td className="p-3.5 text-slate-300 font-mono">{p.avgSteps7d.toLocaleString()}</td>
-                      <td className="p-3.5 text-slate-300 font-mono">{p.avgSleep7d} h</td>
+                      <td className="p-3.5 font-mono text-slate-200">{p.lastBP || "--"}</td>
+                      <td className="p-3.5 text-slate-300 font-mono">{p.avgSteps7d != null ? p.avgSteps7d.toLocaleString() : "--"}</td>
+                      <td className="p-3.5 text-slate-300 font-mono">{p.avgSleep7d != null ? `${p.avgSleep7d} h` : "--"}</td>
                       <td className="p-3.5">
                         <span className={`font-semibold ${p.adherencePct < 80 ? "text-amber-400" : "text-emerald-400"}`}>
                           {p.adherencePct}%
@@ -1193,7 +1225,7 @@ function DoctorDashboard() {
                           }}
                           className="px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-xs font-semibold transition shadow-sm shadow-blue-600/30 cursor-pointer"
                         >
-                          Open Patient
+                          Open Records →
                         </button>
                       </td>
                     </tr>
@@ -1237,16 +1269,16 @@ function DoctorDashboard() {
                   </p>
                   <div className="flex flex-wrap gap-2 mt-2.5 text-[11px] text-slate-400">
                     <span className="px-2 py-0.5 rounded bg-[#090d16] border border-slate-800">
-                      Height: {patient.heightCm} cm
+                      Height: {patient.heightCm || "--"} cm
                     </span>
                     <span className="px-2 py-0.5 rounded bg-[#090d16] border border-slate-800">
-                      Weight: {patient.weightKg} kg
+                      Weight: {patient.weightKg || "--"} kg
                     </span>
                     <span className="px-2 py-0.5 rounded bg-[#090d16] border border-slate-800 text-amber-300">
-                      BMI: {(patient.weightKg / Math.pow(patient.heightCm / 100, 2)).toFixed(1)} kg/m² (Overweight)
+                      BMI: {patient.weightKg && patient.heightCm ? (patient.weightKg / Math.pow(patient.heightCm / 100, 2)).toFixed(1) : "--"} kg/m²
                     </span>
                     <span className="px-2 py-0.5 rounded bg-[#090d16] border border-slate-800">
-                      Smoking: {patient.smoking}
+                      Smoking: {patient.smoking || "Not recorded"}
                     </span>
                   </div>
                 </div>
@@ -1285,7 +1317,7 @@ function DoctorDashboard() {
               <div className="p-3.5 rounded-xl bg-[#090d16] border border-slate-800">
                 <span className="text-slate-400 font-semibold block mb-1">Prescribed Pharmacotherapy Regimen:</span>
                 <div className="flex flex-wrap gap-1.5">
-                  {patient.currentMedications.map((med, idx) => (
+                  {(patient.currentMedications || []).map((med, idx) => (
                     <span key={idx} className="px-2.5 py-1 rounded-md bg-blue-950/50 border border-blue-500/30 text-blue-300 font-mono text-[11px]">
                       💊 {med}
                     </span>
@@ -1338,22 +1370,22 @@ function DoctorDashboard() {
               {/* 5. Average Steps 7d */}
               <div className="bg-[#0d1322] border border-slate-800 p-4 rounded-xl shadow-lg">
                 <span className="text-[11px] text-slate-400 font-medium block">Average Steps (7d)</span>
-                <div className="text-2xl font-bold text-blue-400 mt-1">{patient.avgSteps7d.toLocaleString()}</div>
+                <div className="text-2xl font-bold text-blue-400 mt-1">{patient.avgSteps7d != null ? patient.avgSteps7d.toLocaleString() : "--"}</div>
                 <span className="text-[10px] text-slate-500">Goal: 7,500/day</span>
               </div>
 
               {/* 6. Average Sleep 7d */}
               <div className="bg-[#0d1322] border border-slate-800 p-4 rounded-xl shadow-lg">
                 <span className="text-[11px] text-slate-400 font-medium block">Average Sleep (7d)</span>
-                <div className="text-2xl font-bold text-white mt-1">{patient.avgSleep7d} <span className="text-xs text-slate-400 font-normal">hours</span></div>
-                <span className="text-[10px] text-red-400">Low sleep duration</span>
+                <div className="text-2xl font-bold text-white mt-1">{patient.avgSleep7d != null ? `${patient.avgSleep7d}` : "--"} <span className="text-xs text-slate-400 font-normal">hours</span></div>
+                <span className="text-[10px] text-red-400">Ambulatory sleep stream</span>
               </div>
 
               {/* 7. Weight Trend */}
               <div className="bg-[#0d1322] border border-slate-800 p-4 rounded-xl shadow-lg">
                 <span className="text-[11px] text-slate-400 font-medium block">Weight Trend (30d)</span>
                 <div className="text-2xl font-bold text-emerald-400 mt-1">-0.6 <span className="text-xs text-slate-400 font-normal">kg</span></div>
-                <span className="text-[10px] text-slate-500">Current: {patient.weightKg} kg</span>
+                <span className="text-[10px] text-slate-500">Current: {patient.weightKg != null ? `${patient.weightKg} kg` : "--"}</span>
               </div>
 
               {/* 8. Medication Adherence */}
@@ -1683,7 +1715,7 @@ function DoctorDashboard() {
                   Chronological records table. Click any date to view the full daily clinical entry breakdown.
                 </p>
               </div>
-              <span className="text-xs text-slate-500">7 most recent days</span>
+              <span className="text-xs text-slate-500">{(patient.timeline || []).length} recorded entries</span>
             </div>
 
             <div className="overflow-x-auto rounded-xl border border-slate-800">
@@ -1702,34 +1734,36 @@ function DoctorDashboard() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/80 bg-[#0d1322]">
-                  {patient.timeline.map((row, idx) => (
+                  {(patient.timeline || []).map((row, idx) => (
                     <tr
-                      key={idx}
+                      key={row.id || idx}
                       onClick={() => setSelectedDailyLog(row)}
                       className="hover:bg-slate-800/30 transition cursor-pointer"
                     >
                       <td className="p-3 font-bold text-white font-mono">{row.date}</td>
                       <td className="p-3">
                         <span className={`px-2 py-0.5 rounded font-bold ${
-                          row.glucose > 150 ? "text-red-400" : "text-slate-200"
+                          row.glucose != null && row.glucose > 150 ? "text-red-400" : "text-slate-200"
                         }`}>
-                          {row.glucose} mg/dL
+                          {row.glucose != null ? `${row.glucose} mg/dL` : "--"}
                         </span>
                       </td>
-                      <td className="p-3 font-mono text-slate-300">{row.bp}</td>
-                      <td className="p-3 font-mono text-blue-400">{row.steps.toLocaleString()}</td>
-                      <td className="p-3 font-mono text-slate-300">{row.sleep} h</td>
-                      <td className="p-3 text-slate-300 max-w-[150px] truncate">{row.food}</td>
+                      <td className="p-3 font-mono text-slate-300">{row.bp || "--"}</td>
+                      <td className="p-3 font-mono text-blue-400">{row.steps != null ? row.steps.toLocaleString() : "--"}</td>
+                      <td className="p-3 font-mono text-slate-300">{row.sleep != null ? `${row.sleep} h` : "--"}</td>
+                      <td className="p-3 text-slate-300 max-w-[150px] truncate" title={row.food || ""}>{row.food || "--"}</td>
                       <td className="p-3">
                         <span className={`px-2 py-0.5 rounded text-[11px] font-semibold ${
                           row.med === "Taken"
                             ? "bg-emerald-950/60 text-emerald-300 border border-emerald-500/30"
-                            : "bg-red-950/60 text-red-300 border border-red-500/30"
+                            : row.med === "Missed"
+                            ? "bg-red-950/60 text-red-300 border border-red-500/30"
+                            : "bg-slate-800/80 text-slate-300 border border-slate-700/50"
                         }`}>
-                          {row.med}
+                          {row.med || "Recorded"}
                         </span>
                       </td>
-                      <td className="p-3 text-slate-400 max-w-[160px] truncate">{row.notes}</td>
+                      <td className="p-3 text-slate-400 max-w-[160px] truncate" title={row.notes || ""}>{row.notes || "--"}</td>
                       <td className="p-3 text-right">
                         <span className="text-blue-400 font-semibold hover:underline">
                           Inspect →
@@ -2088,38 +2122,46 @@ function DoctorDashboard() {
             <div className="grid grid-cols-2 gap-3 text-xs">
               <div className="p-3 rounded-xl bg-[#090d16] border border-slate-800">
                 <span className="text-slate-500 block">Glucose Reading</span>
-                <span className="font-bold text-white text-base">{selectedDailyLog.glucose} mg/dL</span>
+                <span className="font-bold text-white text-base">
+                  {selectedDailyLog.glucose != null ? `${selectedDailyLog.glucose} mg/dL` : "Not recorded"}
+                </span>
               </div>
               <div className="p-3 rounded-xl bg-[#090d16] border border-slate-800">
                 <span className="text-slate-500 block">Blood Pressure</span>
-                <span className="font-bold text-white text-base">{selectedDailyLog.bp} mmHg</span>
+                <span className="font-bold text-white text-base">
+                  {selectedDailyLog.bp || "Not recorded"}
+                </span>
               </div>
               <div className="p-3 rounded-xl bg-[#090d16] border border-slate-800">
                 <span className="text-slate-500 block">Step Count</span>
-                <span className="font-bold text-blue-400 text-base">{selectedDailyLog.steps.toLocaleString()}</span>
+                <span className="font-bold text-blue-400 text-base">
+                  {selectedDailyLog.steps != null ? selectedDailyLog.steps.toLocaleString() : "Not recorded"}
+                </span>
               </div>
               <div className="p-3 rounded-xl bg-[#090d16] border border-slate-800">
                 <span className="text-slate-500 block">Sleep Duration</span>
-                <span className="font-bold text-white text-base">{selectedDailyLog.sleep} hours</span>
+                <span className="font-bold text-white text-base">
+                  {selectedDailyLog.sleep != null ? `${selectedDailyLog.sleep} hours` : "Not recorded"}
+                </span>
               </div>
             </div>
 
             <div className="p-3.5 rounded-xl bg-[#090d16] border border-slate-800 text-xs space-y-2">
               <div>
                 <span className="text-slate-400 font-semibold block">Meal & Nutrition Entry:</span>
-                <p className="text-slate-200 mt-0.5">{selectedDailyLog.food}</p>
+                <p className="text-slate-200 mt-0.5 whitespace-pre-line">{selectedDailyLog.food || "None recorded"}</p>
               </div>
               <div className="pt-2 border-t border-slate-800/80">
                 <span className="text-slate-400 font-semibold block">Medication Adherence:</span>
                 <span className={`inline-block mt-0.5 px-2 py-0.5 rounded font-bold ${
                   selectedDailyLog.med === "Taken" ? "bg-emerald-950/60 text-emerald-300" : "bg-red-950/60 text-red-300"
                 }`}>
-                  {selectedDailyLog.med}
+                  {selectedDailyLog.med || "Not recorded"}
                 </span>
               </div>
               <div className="pt-2 border-t border-slate-800/80">
                 <span className="text-slate-400 font-semibold block">Patient Journal Notes:</span>
-                <p className="text-slate-300 italic mt-0.5">{selectedDailyLog.notes}</p>
+                <p className="text-slate-300 italic mt-0.5 whitespace-pre-line">{selectedDailyLog.notes || "None recorded"}</p>
               </div>
             </div>
 

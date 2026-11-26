@@ -5,6 +5,7 @@ import { getUserRole } from "../utils/auth";
 import HealthConsistencyScore from "../components/HealthConsistencyScore";
 import InsightEngine from "../components/InsightEngine";
 import HealthModelResults from "../components/HealthModelResults";
+import WearableSyncCard from "../components/WearableSyncCard";
 
 function Dashboard() {
   const navigate = useNavigate();
@@ -338,6 +339,9 @@ function Dashboard() {
           </p>
         </div>
 
+        {/* Da Fit & Google Fit Smartwatch Synchronization */}
+        <WearableSyncCard onSyncSuccess={() => loadSummary()} />
+
         {/* ==================================================
             DAILY HEALTH OVERVIEW (7 HEALTH METRIC CARDS)
         ================================================== */}
@@ -462,12 +466,40 @@ function Dashboard() {
                     </div>
                     <div className="flex items-center justify-between mt-2 text-xs text-slate-400">
                       <span>
-                        {summary.latestBP.heartRate
-                          ? `Pulse: ${summary.latestBP.heartRate} bpm`
+                        {summary.latestBP.heartRate || summary.latestHeartRate?.bpm
+                          ? `Pulse: ${summary.latestBP.heartRate || summary.latestHeartRate?.bpm} bpm`
                           : "Pulse: —"}
+                        {summary?.latestBloodOxygen?.percentage
+                          ? ` • SpO2: ${summary.latestBloodOxygen.percentage}%`
+                          : ""}
                       </span>
                       <span className="text-slate-400">
                         {formatDateShort(summary.latestBP.date)}
+                      </span>
+                    </div>
+                  </div>
+                ) : summary?.latestHeartRate?.bpm || summary?.latestBloodOxygen?.percentage ? (
+                  <div>
+                    <div className="flex items-center gap-3 flex-wrap">
+                      {summary?.latestHeartRate?.bpm && (
+                        <div className="text-3xl font-extrabold text-rose-400 flex items-center gap-1.5">
+                          <span>{summary.latestHeartRate.bpm}</span>
+                          <span className="text-sm font-normal text-slate-400">BPM</span>
+                        </div>
+                      )}
+                      {summary?.latestBloodOxygen?.percentage && (
+                        <div className="text-2xl font-bold text-sky-400 flex items-center gap-1">
+                          <span className="text-sm font-normal text-slate-400">SpO2:</span>
+                          <span>{summary.latestBloodOxygen.percentage}%</span>
+                        </div>
+                      )}
+                    </div>
+                    <div className="flex items-center justify-between mt-2 text-xs text-slate-400">
+                      <span className="text-emerald-400 font-medium">
+                        ✓ From Wearable / Da Fit
+                      </span>
+                      <span className="text-slate-400">
+                        {formatDateShort(summary?.latestHeartRate?.date || summary?.latestBloodOxygen?.date)}
                       </span>
                     </div>
                   </div>

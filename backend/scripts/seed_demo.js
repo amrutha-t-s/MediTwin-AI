@@ -43,23 +43,48 @@ async function seedDemoData() {
     });
     console.log(`  ✓ Demo User Created: ${user.fullName} (${user.email})`);
 
-    // 2b. Create Demo Doctor User
-    const demoDoctorEmail = "doctor@meditwin.health";
-    const demoDoctorPassword = "DoctorPassword123!";
-    const existingDoc = await prisma.user.findUnique({
-      where: { email: demoDoctorEmail },
-    });
-    if (!existingDoc) {
-      const docHash = await bcrypt.hash(demoDoctorPassword, 12);
-      await prisma.user.create({
-        data: {
-          email: demoDoctorEmail,
-          fullName: "Dr. Sarah Vance",
-          passwordHash: docHash,
-          role: "doctor",
-        },
+    // 2b. Create Demo Doctor Users (4 Doctor Profiles)
+    const demoDoctors = [
+      {
+        email: "doctor@meditwin.health",
+        fullName: "Dr. Sarah Vance",
+        password: "DoctorPassword123!",
+      },
+      {
+        email: "doctor2@meditwin.health",
+        fullName: "Dr. Marcus Reynolds",
+        password: "DoctorPassword123!",
+      },
+      {
+        email: "doctor3@meditwin.health",
+        fullName: "Dr. Priya Sharma",
+        password: "DoctorPassword123!",
+      },
+      {
+        email: "doctor4@meditwin.health",
+        fullName: "Dr. James Wilson",
+        password: "DoctorPassword123!",
+      },
+    ];
+
+    for (const doc of demoDoctors) {
+      const existingDoc = await prisma.user.findUnique({
+        where: { email: doc.email },
       });
-      console.log(`  ✓ Demo Doctor Created: Dr. Sarah Vance (${demoDoctorEmail})`);
+      if (!existingDoc) {
+        const docHash = await bcrypt.hash(doc.password, 12);
+        await prisma.user.create({
+          data: {
+            email: doc.email,
+            fullName: doc.fullName,
+            passwordHash: docHash,
+            role: "doctor",
+          },
+        });
+        console.log(`  ✓ Demo Doctor Created: ${doc.fullName} (${doc.email})`);
+      } else {
+        console.log(`  ✓ Demo Doctor Exists: ${existingDoc.fullName || doc.fullName} (${doc.email})`);
+      }
     }
 
     // 3. Create Health Profile (Onboarding)
@@ -285,14 +310,19 @@ async function seedDemoData() {
     });
 
     console.log("\n=======================================================");
-    console.log("   🎉 DEMO ACCOUNT READY FOR DEMONSTRATION & EVALUATION");
+    console.log("   🎉 DEMO ACCOUNTS READY FOR DEMONSTRATION & EVALUATION");
     console.log("=======================================================");
-    console.log("  Login Email   : demo@meditwin.health");
-    console.log("  Login Password: DemoPassword123!");
-    console.log("  Patient Name  : Alex Morgan");
-    console.log("  Role          : patient");
-    console.log("  Health Logs   : 14 Consecutive Days");
-    console.log("  Simulations   : 3 Scenarios Pre-loaded");
+    console.log("  PATIENT ACCOUNT:");
+    console.log("    Email       : demo@meditwin.health");
+    console.log("    Password    : DemoPassword123!");
+    console.log("    Name        : Alex Morgan");
+    console.log("    Role        : patient");
+    console.log("    Health Logs : 14 Consecutive Days");
+    console.log("    Simulations : 3 Scenarios Pre-loaded");
+    console.log("\n  CLINICIAN / DOCTOR ACCOUNTS (4 Profiles):");
+    demoDoctors.forEach((doc, idx) => {
+      console.log(`    ${idx + 1}. ${doc.fullName.padEnd(20)} | ${doc.email.padEnd(24)} | Password: ${doc.password}`);
+    });
     console.log("=======================================================\n");
   } catch (err) {
     console.error("❌ SEEDING FAILED:", err);

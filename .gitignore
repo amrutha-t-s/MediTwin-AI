@@ -37,3 +37,5 @@ Thumbs.db
 *.swp
 *.swo
 .watch_session.json
+backend/data/
+backend/data/google_fit_tokens.json

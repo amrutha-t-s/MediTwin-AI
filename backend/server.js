@@ -1,5 +1,11 @@
 require("dotenv").config();
 
+const dns = require("dns");
+try {
+  dns.setDefaultResultOrder("ipv4first");
+} catch (_) {}
+process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
+
 const express = require("express");
 const cors = require("cors");
 
@@ -19,6 +25,7 @@ const medicationRoutes = require("./routes/medications");
 const adminRoutes = require("./routes/admin");
 const doctorRoutes = require("./routes/doctor");
 const mlRoutes = require("./routes/ml");
+const googleFitRoutes = require("./routes/googleFit");
 
 const app = express();
 
@@ -58,6 +65,7 @@ app.use("/api/admin", adminRoutes);
 app.use("/api/medications", medicationRoutes);
 app.use("/api/doctor", doctorRoutes);
 app.use("/api/ml", mlRoutes);
+app.use("/api/google-fit", googleFitRoutes);
 
 app.use((req, res) => {
   res.status(404).json({

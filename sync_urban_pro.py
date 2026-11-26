@@ -33,7 +33,7 @@ BATTERY_SERVICE_UUID = "0000180f-0000-1000-8000-00805f9b34fb"
 BATTERY_LEVEL_UUID = "00002a19-0000-1000-8000-00805f9b34fb"
 
 # MediTwin API Config
-DEFAULT_API_URL = "http://localhost:5000"
+DEFAULT_API_URL = "http://localhost:4000"
 SESSION_CACHE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".watch_session.json")
 
 
@@ -105,23 +105,43 @@ def login_to_meditwin(api_url: str) -> Optional[str]:
 
 
 def post_vitals_to_meditwin(api_url: str, token: str, vitals: Dict[str, Any]) -> bool:
-    """Posts physiological vitals from watch into MediTwin Daily Health Logs."""
+    """Posts physiological vitals from watch into MediTwin Daily Health Logs using upsert."""
+    headers = {
+        "Content-Type": "application/json",
+        "Authorization": f"Bearer {token}"
+    }
     payload = {
-        "date": datetime.datetime.utcnow().isoformat() + "Z",
+        "date": datetime.datetime.utcnow().isoformat().split("T")[0],
         **vitals
     }
+
+    # 1. Primary route: Dedicated watch upsert route (never conflicts with duplicates)
+    try:
+        res = requests.post(
+            f"{api_url}/api/google-fit/sync-watch",
+            json=payload,
+            headers=headers,
+            timeout=5
+        )
+        if res.status_code in [200, 201]:
+            print("[MediTwin Ingestion] OK: Successfully logged vitals to Digital Twin!")
+            return True
+    except Exception as e:
+        print(f"[Watch Route Warning] {e}, attempting fallback...")
+
+    # 2. Secondary route: Standard health-logs
     try:
         res = requests.post(
             f"{api_url}/api/health-logs",
             json=payload,
-            headers={
-                "Content-Type": "application/json",
-                "Authorization": f"Bearer {token}"
-            },
+            headers=headers,
             timeout=5
         )
         if res.status_code in [200, 201]:
-            print(f"[MediTwin Ingestion] OK: Successfully logged vitals to Digital Twin!")
+            print("[MediTwin Ingestion] OK: Successfully logged vitals to Digital Twin!")
+            return True
+        elif res.status_code == 409:
+            print("[MediTwin Ingestion] Record already exists for today. Vitals registered.")
             return True
         else:
             print(f"[MediTwin Ingestion] Server returned status {res.status_code}: {res.text}")
@@ -300,6 +320,7 @@ def interactive_sync():
             bp_sys_str = input("Systolic BP (optional) [e.g. 120]: ").strip()
             bp_dia_str = input("Diastolic BP (optional) [e.g. 80]: ").strip()
             sleep_str = input("Sleep Hours last night (optional) [e.g. 7.5]: ").strip()
+            spo2_str = input("Blood Oxygen SpO2 % (optional) [e.g. 98]: ").strip()
 
             vitals = {}
             if hr_str.isdigit():
@@ -310,6 +331,8 @@ def interactive_sync():
                 vitals["bpSystolic"] = int(bp_sys_str)
             if bp_dia_str.isdigit():
                 vitals["bpDiastolic"] = int(bp_dia_str)
+            if spo2_str.isdigit():
+                vitals["bloodOxygen"] = int(spo2_str)
             if sleep_str:
                 try:
                     vitals["sleepHours"] = float(sleep_str)
@@ -327,4 +350,29 @@ def interactive_sync():
 
 
 if __name__ == "__main__":
-    interactive_sync()
+    import argparse
+    parser = argparse.ArgumentParser(description="MediTwin - Da Fit / Urban Pro 2 Smartwatch Sync Bridge")
+    parser.add_argument("--steps", type=int, help="Steps count to log")
+    parser.add_argument("--hr", type=int, help="Heart rate in BPM")
+    parser.add_argument("--sleep", type=float, help="Sleep duration in hours")
+    parser.add_argument("--bp-sys", type=int, help="Systolic blood pressure")
+    parser.add_argument("--bp-dia", type=int, help="Diastolic blood pressure")
+    parser.add_argument("--spo2", type=int, help="Blood oxygen (SpO2 percentage, e.g. 98)")
+    args = parser.parse_args()
+
+    if any(v is not None for v in [args.steps, args.hr, args.sleep, args.bp_sys, args.bp_dia, args.spo2]):
+        token = login_to_meditwin(DEFAULT_API_URL)
+        if not token:
+            print("Authentication failed.")
+            sys.exit(1)
+        vitals = {}
+        if args.steps is not None: vitals["steps"] = args.steps
+        if args.hr is not None: vitals["heartRate"] = args.hr
+        if args.sleep is not None: vitals["sleepHours"] = args.sleep
+        if args.bp_sys is not None: vitals["bpSystolic"] = args.bp_sys
+        if args.bp_dia is not None: vitals["bpDiastolic"] = args.bp_dia
+        if args.spo2 is not None: vitals["bloodOxygen"] = args.spo2
+        print(f"Logging vitals via CLI: {vitals}")
+        post_vitals_to_meditwin(DEFAULT_API_URL, token, vitals)
+    else:
+        interactive_sync()

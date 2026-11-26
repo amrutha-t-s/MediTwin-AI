@@ -93,11 +93,36 @@ router.get(["/", "/summary"], auth, async (req, res) => {
     }
 
     // ==================================================
-    // 2. LATEST BLOOD PRESSURE READING
+    // 2. LATEST BLOOD PRESSURE & HEART RATE READING
     // ==================================================
     const bpLog = logs.find(
       (l) => l.bpSystolic != null || l.bpDiastolic != null
     );
+    const hrLog = logs.find((l) => l.heartRate != null);
+    const latestHeartRate = hrLog
+      ? {
+          bpm: Number(hrLog.heartRate),
+          date: hrLog.date,
+          isToday:
+            hrLog.date &&
+            new Date(hrLog.date).toISOString().split("T")[0] === todayStr,
+        }
+      : null;
+
+    // Check latest Blood Oxygen (SpO2) from recent logs
+    const oxygenLog = logs.find((l) => l.notes && l.notes.includes("SpO2"));
+    let latestBloodOxygen = null;
+    if (oxygenLog) {
+      const match = oxygenLog.notes.match(/SpO2.*?:?\s*(\d+)%/i);
+      if (match) {
+        latestBloodOxygen = {
+          percentage: parseInt(match[1], 10),
+          date: oxygenLog.date,
+          unit: "%",
+        };
+      }
+    }
+
     let latestBP = null;
 
     if (bpLog) {
@@ -125,10 +150,15 @@ router.get(["/", "/summary"], auth, async (req, res) => {
         }
       }
 
+      const resolvedHr =
+        bpLog.heartRate != null
+          ? Number(bpLog.heartRate)
+          : latestHeartRate?.bpm ?? null;
+
       latestBP = {
         systolic: sys,
         diastolic: dia,
-        heartRate: bpLog.heartRate != null ? Number(bpLog.heartRate) : null,
+        heartRate: resolvedHr,
         unit: "mmHg",
         date: bpLog.date,
         status,
@@ -513,6 +543,8 @@ router.get(["/", "/summary"], auth, async (req, res) => {
     return res.status(200).json({
       latestGlucose,
       latestBP,
+      latestHeartRate,
+      latestBloodOxygen,
       todaySteps,
       sleepDuration,
       weight,

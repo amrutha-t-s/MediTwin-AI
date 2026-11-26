@@ -16,6 +16,7 @@ import ForgotPassword from "./pages/ForgotPassword";
 import ResetPassword from "./pages/ResetPassword";
 import EmailVerification from "./pages/EmailVerification";
 import EditProfile from "./pages/EditProfile";
+import GoogleFitCallback from "./pages/GoogleFitCallback";
 
 // Protected pages
 import Onboarding from "./pages/Onboarding";
@@ -71,6 +72,16 @@ function App() {
 
         {/* Email Verification */}
         <Route path="/email-verification" element={<EmailVerification />} />
+
+        {/* Google Fit OAuth Callback */}
+        <Route
+          path="/integrations/google-fit/callback"
+          element={
+            <ProtectedRoute allowedRoles={["patient"]}>
+              <GoogleFitCallback />
+            </ProtectedRoute>
+          }
+        />
 
         {/* =====================================================
             PROTECTED ONBOARDING
